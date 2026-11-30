@@ -1,7 +1,5 @@
 # auto_backup_gui
 
-[auto_backup](https://github.com/taaaaaaachu/auto_backup)(コマンドライン版)を、設定画面と進捗のアニメーションを持つ GUI アプリにしたものです。設定ファイルの書き方は auto_backup と同じです。
-
 指定したフォルダを圧縮して、別の場所(外付けドライブやNASなど)へバックアップする Windows 用のアプリです。
 
 - フォルダを `tar.zst` 形式で圧縮し、大きい場合は指定サイズごとに分割して保存します

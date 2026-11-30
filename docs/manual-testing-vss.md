@@ -90,8 +90,8 @@ VSS経由なら、他プロセスが排他ロックしているファイルも�
 2. ログに次のようなフォールバック行が出ることを確認する。
    - `VSS unavailable: ...; falling back to direct read for all sources`
    - `direct read (no VSS) for C:\tmp\vss_test\source`
-3. ロックされていないファイルのみの場合、バックアップ自体は成功することを確認する(従来通りの動作)。
-4. テストケース2のようにロックされたファイルがある状態で非昇格実行すると、`behavior.skip_unreadable_files = false` の場合はエラーで停止し、`true` の場合はスキップされて `skipped_files` に記録されることを確認する(VSS導入前と同じ挙動であること)。
+3. ロックされていないファイルのみの場合、バックアップ自体は成功することを確認する。
+4. テストケース2のようにロックされたファイルがある状態で非昇格実行すると、`behavior.skip_unreadable_files = false` の場合はエラーで停止し、`true` の場合はスキップされて `skipped_files` に記録されることを確認する。
 
 ## テストケース4: 同一ボリューム上の複数source
 
