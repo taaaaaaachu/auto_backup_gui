@@ -267,6 +267,32 @@ unsafe fn wait_for_async(async_ptr: *mut IVssAsync, step: &str) -> Result<()> {
 /// Returns the drive-letter volume root (e.g. `C:\`) that `path` lives on.
 /// UNC paths, relative paths, and other prefixes are not supported by this
 /// simple client and are reported as an error so the caller can fall back.
+/// 管理者として実行しているか(管理者でなければ VSS は使えない)。
+pub fn is_elevated() -> bool {
+    use winapi::um::handleapi::CloseHandle;
+    use winapi::um::processthreadsapi::{GetCurrentProcess, OpenProcessToken};
+    use winapi::um::securitybaseapi::GetTokenInformation;
+    use winapi::um::winnt::{TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+
+    unsafe {
+        let mut token = ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+        let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
+        let mut size = 0;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevation,
+            (&mut elevation as *mut TOKEN_ELEVATION).cast(),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut size,
+        );
+        CloseHandle(token);
+        ok != 0 && elevation.TokenIsElevated != 0
+    }
+}
+
 fn volume_root(path: &Path) -> std::result::Result<PathBuf, String> {
     match path.components().next() {
         Some(Component::Prefix(prefix)) => match prefix.kind() {

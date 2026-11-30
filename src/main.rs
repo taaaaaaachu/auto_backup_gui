@@ -1,82 +1,60 @@
-use auto_backup::{app, config, update};
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::Arc;
 
-use anyhow::Result;
-use clap::{Parser, Subcommand};
+use auto_backup::{gui, icon};
 
-use auto_backup::progress::{format_size, Event, Output};
-
-#[derive(Debug, Parser)]
-#[command(name = "auto_backup")]
-#[command(about = "Create and restore split tar.zst directory backups.")]
-struct Cli {
-    #[command(subcommand)]
-    command: Command,
-}
-
-#[derive(Debug, Subcommand)]
-enum Command {
-    Backup {
-        #[arg(short, long)]
-        config: PathBuf,
-    },
-    Restore {
-        /// 省略時は作業フォルダ・ログを既定値で動かす
-        #[arg(short, long)]
-        config: Option<PathBuf>,
-        #[arg(short, long)]
-        input: PathBuf,
-        #[arg(short, long)]
-        output: PathBuf,
-    },
-    /// GitHub Release の最新版に自分自身を置き換える
-    Update,
-}
-
-fn main() -> Result<()> {
-    let cli = Cli::parse();
-    let mut out = Output::new(|event| match event {
-        Event::Log(_, message) => println!("{message}"),
-        Event::Start { label, total } => match total {
-            Some(total) => println!("{label}: {}", format_size(total)),
-            None => println!("{label}..."),
-        },
-        _ => {}
-    });
-
-    let result = match cli.command {
-        Command::Backup { config } => {
-            let config = config::Config::load(&config)?;
-            out.open_log(&config.log_path())?;
-            app::backup(&config, &mut out).map(|_| ())
-        }
-        Command::Restore {
-            config,
-            input,
-            output,
-        } => {
-            let config = config.map(|c| config::Config::load(&c)).transpose()?;
-            let work_dir = config
-                .as_ref()
-                .map_or_else(|| config::work_dir(Path::new(""), None), |c| c.work_dir());
-            out.open_log(
-                &config
-                    .as_ref()
-                    .map_or_else(|| config::log_path(Path::new(""), None), |c| c.log_path()),
-            )?;
-            app::restore(&work_dir, &input, &output, &mut out)
-        }
-        Command::Update => {
-            match update::run()? {
-                Some(version) => println!("updated to {version}"),
-                None => println!("already up to date"),
-            }
-            Ok(())
+fn main() -> eframe::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // --autorun:起動してすぐバックアップを始め、進捗だけを表示する(タスクスケジューラー用)
+    let autorun = args.iter().any(|a| a == "--autorun");
+    // --config <path>:既定(exe の隣の config.toml)以外の設定ファイルを使う
+    let config_path = match args
+        .iter()
+        .position(|a| a == "--config")
+        .and_then(|i| args.get(i + 1))
+    {
+        Some(path) => std::path::absolute(path).unwrap_or_else(|_| PathBuf::from(path)),
+        None => {
+            let exe = std::env::current_exe().expect("実行ファイルの場所が分からない");
+            exe.parent()
+                .expect("実行ファイルのフォルダが分からない")
+                .join("config.toml")
         }
     };
-    if let Err(error) = &result {
-        out.error(&format!("{error:#}"));
+    // 途中で終わったときは中止扱い
+    let exit_code = Arc::new(AtomicI32::new(-1));
+
+    let app = gui::App::new(config_path, autorun, exit_code.clone());
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title(gui::WINDOW_TITLE)
+            .with_icon(egui::IconData {
+                rgba: icon::icon_rgba(64),
+                width: 64,
+                height: 64,
+            })
+            .with_inner_size(if autorun {
+                [760.0, 640.0]
+            } else {
+                [760.0, 760.0]
+            })
+            .with_min_inner_size([560.0, 480.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        gui::WINDOW_TITLE,
+        options,
+        Box::new(|cc| {
+            gui::setup_style(&cc.egui_ctx);
+            Ok(Box::new(app))
+        }),
+    )?;
+
+    if autorun {
+        std::process::exit(exit_code.load(Ordering::SeqCst));
     }
-    result
+    Ok(())
 }
