@@ -49,10 +49,10 @@
 
 ## テストケース1: 管理者権限あり・ロックなし(正常系)
 
-1. **管理者として** PowerShellを開き、バックアップを実行する。
+1. **管理者として** PowerShellを開き、バックアップを実行する。進捗の画面が開き、成功すると3秒後に閉じる。
 
    ```powershell
-   & "C:\dev\script\rust\auto_backup\target\release\auto_backup.exe" backup --config C:\tmp\vss_test\config.toml
+   & "C:\dev\git\auto_backup\target\release\auto_backup.exe" --autorun --config C:\tmp\vss_test\config.toml
    ```
 
 2. `C:\tmp\vss_test\auto_backup.log` を確認し、次の行があることを確認する。
@@ -74,12 +74,11 @@ VSS経由なら、他プロセスが排他ロックしているファイルも�
    # このウィンドウはテスト終了まで放置する
    ```
 
-2. **管理者として** 別ウィンドウでテストケース1と同じバックアップコマンドを実行する。
+2. **管理者として** 別ウィンドウでテストケース1と同じコマンドを実行する。
 3. バックアップが成功し、ログに `VSS snapshot used for ...` が出ることを確認する(`skipped_files` にも `locked.txt` が記録されないこと)。
-4. 復元して `locked.txt` の中身が正しく含まれていることを確認する。
+4. `--autorun` を付けずに同じコマンドで設定画面を開き、「復元」に切り替えて、`C:\tmp\vss_test\dest` のマニフェストを `C:\tmp\vss_test\restore` に復元する。`locked.txt` の中身が正しく含まれていることを確認する。
 
    ```powershell
-   & "C:\dev\script\rust\auto_backup\target\release\auto_backup.exe" restore --config C:\tmp\vss_test\config.toml --input C:\tmp\vss_test\dest\<マニフェスト名>.manifest.toml --output C:\tmp\vss_test\restore
    Get-Content C:\tmp\vss_test\restore\locked.txt
    ```
 
@@ -87,7 +86,7 @@ VSS経由なら、他プロセスが排他ロックしているファイルも�
 
 ## テストケース3: 管理者権限なし(非昇格)でのフォールバック
 
-1. **管理者権限を昇格していない** 通常のPowerShellでバックアップを実行する(テストケース1と同じコマンド)。
+1. **管理者権限を昇格していない** 通常のPowerShellでバックアップを実行する(テストケース1と同じコマンド)。設定画面の「動作」に「管理者として実行していないため…」と出ることも確認する。
 2. ログに次のようなフォールバック行が出ることを確認する。
    - `VSS unavailable: ...; falling back to direct read for all sources`
    - `direct read (no VSS) for C:\tmp\vss_test\source`
@@ -112,10 +111,11 @@ VSS経由なら、他プロセスが排他ロックしているファイルも�
 
 ## テストケース5: 異常終了時の後始末(既知の制限の確認)
 
-VSSセッションのシャドウコピー削除は `Drop` 実装([src/vss.rs](../src/vss.rs))で行われるが、`Ctrl+C` や `taskkill /F` による強制終了時はRustのデストラクタが実行されず、シャドウコピーが残る可能性がある。この既知の制限を確認する。
+VSSセッションのシャドウコピー削除は `Drop` 実装([src/vss.rs](../src/vss.rs))で行われる。処理中は画面を閉じられないようにしているが、`taskkill /F` などによる強制終了時はRustのデストラクタが実行されず、シャドウコピーが残る可能性がある。この既知の制限を確認する。
 
-1. **管理者として** テストケース1のバックアップを実行し、進行中に `Ctrl+C` で強制終了する。
-2. `vssadmin list shadows` を実行し、シャドウコピーが残っていないか確認する。
+1. **管理者として** テストケース1のバックアップを実行し、進行中に画面の × を押しても閉じず、「処理が終わるまで閉じられません」と出ることを確認する。
+2. もう一度実行し、進行中に `taskkill /F /IM auto_backup.exe` で強制終了する。
+3. `vssadmin list shadows` を実行し、シャドウコピーが残っていないか確認する。
    - 残っていた場合は既知の制限として記録し、以下で手動削除する。
 
    ```powershell

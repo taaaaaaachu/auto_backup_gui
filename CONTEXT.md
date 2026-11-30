@@ -1,6 +1,6 @@
 # auto_backup
 
-A small Windows CLI that archives configured directories into split, checksummed `tar.zst` archives and copies them to a destination.
+A small Windows GUI app (egui) that archives configured directories into split, checksummed `tar.zst` archives and copies them to a destination.
 
 ## Language
 
