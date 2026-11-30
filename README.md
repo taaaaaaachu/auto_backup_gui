@@ -187,7 +187,7 @@ mise exec rust -- cargo clippy --all-targets
 mise exec rust -- cargo test
 ```
 
-`cargo test` には、画面を操作するテスト(egui_kittest)と、ビルドした exe を `--autorun` で起動するテスト(`tests/autorun.rs`)が含まれます。後者では exe のウィンドウが一瞬開いて閉じます。
+`cargo test` には、画面を操作するテスト(egui_kittest)と、ビルドした exe を `--autorun` で起動するテスト(`tests/autorun.rs`)が含まれます。後者では exe のウィンドウが一瞬開いて閉じます。GitHub Actions のランナーではウィンドウを開けない(OpenGL 2.0 が無い)ため、後者は CI では飛ばします。
 
 GitHub に push すると、GitHub Actions で同じチェック(fmt・clippy・test)が Windows 上で実行されます。`v1.0.0` のような `v` で始まるタグを push すると、チェックが通ったあとに `auto_backup_gui.exe` を zip にまとめて署名し、GitHub Release に添付します。署名には GitHub Secrets の `ZIPSIGN_PRIVATE_KEY`(秘密鍵を base64 にしたもの)を使い、対になる公開鍵 [signing-public.key](signing-public.key) は exe に埋め込まれます。`Cargo.toml` の `version` を上げてから、同じバージョンのタグを push してください。
 

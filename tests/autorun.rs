@@ -37,6 +37,11 @@ fn setup(root: &Path, config_dir: &Path) {
     fs::write(config_dir.join("config.toml"), config).unwrap();
 }
 
+/// GitHub Actions の Windows ランナーには OpenGL 2.0 が無く、ウィンドウを開けないので CI では飛ばす
+fn skip_on_ci() -> bool {
+    std::env::var_os("CI").is_some()
+}
+
 fn run(root: &Path, args: &[&str]) -> i32 {
     let cwd = root.join("cwd");
     fs::create_dir_all(&cwd).unwrap();
@@ -75,6 +80,9 @@ fn has_manifest(dir: &Path) -> bool {
 
 #[test]
 fn 実行ファイルの隣の設定でバックアップし_ログを隣に書いて閉じる() {
+    if skip_on_ci() {
+        return;
+    }
     let root = tempfile::tempdir().unwrap();
     let app = root.path().join("app");
     setup(root.path(), &app);
@@ -90,6 +98,9 @@ fn 実行ファイルの隣の設定でバックアップし_ログを隣に書�
 
 #[test]
 fn configで別の設定ファイルを使う() {
+    if skip_on_ci() {
+        return;
+    }
     let root = tempfile::tempdir().unwrap();
     let other = root.path().join("other");
     setup(root.path(), &other);
@@ -105,6 +116,9 @@ fn configで別の設定ファイルを使う() {
 
 #[test]
 fn バックアップ元が無ければ中止の終了コードで閉じる() {
+    if skip_on_ci() {
+        return;
+    }
     let root = tempfile::tempdir().unwrap();
     let app = root.path().join("app");
     setup(root.path(), &app);
