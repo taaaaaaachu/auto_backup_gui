@@ -1,4 +1,3 @@
-use std::fs::OpenOptions;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -6,25 +5,24 @@ use anyhow::{bail, Context, Result};
 use chrono::Local;
 
 use crate::archive;
-use crate::config::{Config, RestoreConfig};
+use crate::config::Config;
 use crate::manifest::Manifest;
 use crate::paths::unique_source_names;
-use crate::progress::{ConsoleProgress, ProgressReporter};
+use crate::progress::{Output, ProgressReporter};
 use crate::update;
 use crate::vss::VssSession;
 
-pub fn backup(config_path: &PathBuf) -> Result<()> {
-    let config = Config::load(config_path)?;
-    let mut log = Logger::new(&config.log_path())?;
-    let mut progress = ConsoleProgress::new();
-    log.info("backup started")?;
+/// バックアップする。ログファイルは呼び出し側で `out.open_log` しておく。
+/// 戻り値は読めずに飛ばしたファイルの数。
+pub fn backup(config: &Config, out: &mut Output) -> Result<usize> {
+    out.info("backup started")?;
     if config.behavior.check_for_updates {
         match update::newer_version() {
-            Ok(Some(version)) => log.info(&format!(
-                "new version {version} is available. run `auto_backup update` to update"
+            Ok(Some(version)) => out.info(&format!(
+                "new version {version} is available. update from the settings screen"
             ))?,
             Ok(None) => {}
-            Err(err) => log.warn(&format!("update check failed: {err:#}"))?,
+            Err(err) => out.warn(&format!("update check failed: {err:#}"))?,
         }
     }
 
@@ -39,15 +37,18 @@ pub fn backup(config_path: &PathBuf) -> Result<()> {
     let names = unique_source_names(&config.source.paths);
     let timestamp = Local::now().format("%Y%m%d_%H%M%S").to_string();
 
-    // スナップショット作成は数十秒かかることがあるので、待っている間も進捗スレッドに表示させる
-    progress.start("creating VSS snapshot", None);
+    // スナップショット作成は数十秒かかることがあるので、待っている間も進捗を出す
+    out.start("creating VSS snapshot", None);
     let (vss_session, vss_logs) = VssSession::new(&config.source.paths);
-    progress.finish();
+    out.finish();
     for line in &vss_logs {
-        log.info(line)?;
+        out.info(line)?;
     }
 
-    for (source, source_name) in config.source.paths.iter().zip(names.iter()) {
+    let mut skipped = 0;
+    let count = config.source.paths.len();
+    for (index, (source, source_name)) in config.source.paths.iter().zip(&names).enumerate() {
+        out.source(index, count, source);
         if !source.is_dir() {
             bail!("source path is not a directory: {}", source.display());
         }
@@ -55,7 +56,7 @@ pub fn backup(config_path: &PathBuf) -> Result<()> {
         let excludes =
             archive::Excludes::new(&config.exclude.patterns, &config.exclude.paths, source)?;
         let source_read = vss_session.resolve(source);
-        log.info(&format!(
+        out.info(&format!(
             "{} for {}",
             if source_read.used_vss {
                 "VSS snapshot used"
@@ -66,7 +67,7 @@ pub fn backup(config_path: &PathBuf) -> Result<()> {
         ))?;
 
         let base_name = format!("{timestamp}_{source_name}");
-        log.info(&format!("creating archive for {}", source.display()))?;
+        out.info(&format!("creating archive for {}", source.display()))?;
         let raw_archive = work_dir.path.join(format!("{base_name}.tmp.tar.zst"));
         let skipped_files = archive::create_tar_zst_with_progress(
             &source_read.read_path,
@@ -74,7 +75,7 @@ pub fn backup(config_path: &PathBuf) -> Result<()> {
             config.archive.compression_level,
             &excludes,
             config.behavior.skip_unreadable_files,
-            &mut progress,
+            out,
         )?;
 
         let (mut manifest, mut local_files) = archive::split_archive_with_progress(
@@ -83,11 +84,12 @@ pub fn backup(config_path: &PathBuf) -> Result<()> {
             config.max_part_size_bytes(),
             timestamp.clone(),
             source.clone(),
-            &mut progress,
+            out,
         )?;
         manifest.skipped_files = skipped_files;
+        skipped += manifest.skipped_files.len();
         for skipped_file in &manifest.skipped_files {
-            log.warn(&format!(
+            out.warn(&format!(
                 "skipped unreadable file {}: {}",
                 skipped_file.path.display(),
                 skipped_file.reason
@@ -97,18 +99,16 @@ pub fn backup(config_path: &PathBuf) -> Result<()> {
         manifest.write_to(&manifest_path)?;
         local_files.push(manifest_path);
 
-        copy_verify_and_cleanup(&config, &manifest, &local_files, &mut log, &mut progress)?;
+        copy_verify_and_cleanup(config, &manifest, &local_files, out)?;
     }
 
-    log.info("backup finished")?;
-    Ok(())
+    out.info("backup finished")?;
+    Ok(skipped)
 }
 
-pub fn restore(config_path: Option<&PathBuf>, input: &Path, output: &Path) -> Result<()> {
-    let config = RestoreConfig::load(config_path)?;
-    let mut log = Logger::new(&config.log_path())?;
-    let mut progress = ConsoleProgress::new();
-    log.info("restore started")?;
+/// 復元する。`input` はマニフェスト・分割ファイルのどれか・分割していない tar.zst のどれでもよい。
+pub fn restore(work_dir: &Path, input: &Path, output: &Path, out: &mut Output) -> Result<()> {
+    out.info("restore started")?;
 
     let input = input
         .canonicalize()
@@ -117,7 +117,7 @@ pub fn restore(config_path: Option<&PathBuf>, input: &Path, output: &Path) -> Re
     // 結合ファイルと作業フォルダは、成功・失敗どちらでも Drop で片付く
     let combined;
     let archive_to_restore: &Path = if input.extension().and_then(|v| v.to_str()) == Some("toml") {
-        combined = combine_in_work_dir(&config.work_dir(), &input, &mut progress)?;
+        combined = combine_in_work_dir(work_dir, &input, out)?;
         &combined.path
     } else if input
         .file_name()
@@ -128,12 +128,12 @@ pub fn restore(config_path: Option<&PathBuf>, input: &Path, output: &Path) -> Re
         &input
     } else {
         let manifest_path = detect_manifest_for_part(&input)?;
-        combined = combine_in_work_dir(&config.work_dir(), &manifest_path, &mut progress)?;
+        combined = combine_in_work_dir(work_dir, &manifest_path, out)?;
         &combined.path
     };
 
-    archive::restore_tar_zst_with_progress(archive_to_restore, output, &mut progress)?;
-    log.info(&format!("restore finished to {}", output.display()))?;
+    archive::restore_tar_zst_with_progress(archive_to_restore, output, out)?;
+    out.info(&format!("restore finished to {}", output.display()))?;
     Ok(())
 }
 
@@ -210,8 +210,7 @@ fn copy_verify_and_cleanup(
     config: &Config,
     manifest: &Manifest,
     local_files: &[PathBuf],
-    log: &mut Logger,
-    progress: &mut impl ProgressReporter,
+    out: &mut Output,
 ) -> Result<()> {
     let mut copied_files = Vec::new();
     for local_path in local_files {
@@ -227,8 +226,8 @@ fn copy_verify_and_cleanup(
             );
         }
 
-        let copy_result = copy_file_with_progress(local_path, &destination_path, progress)
-            .with_context(|| {
+        let copy_result =
+            copy_file_with_progress(local_path, &destination_path, out).with_context(|| {
                 format!(
                     "failed to copy {} to {}",
                     local_path.display(),
@@ -249,7 +248,7 @@ fn copy_verify_and_cleanup(
 
         for part in &manifest.parts {
             let copied_path = config.destination.path.join(&part.file_name);
-            archive::verify_file_with_progress(&copied_path, &part.sha256, part.size, progress)?;
+            archive::verify_file_with_progress(&copied_path, &part.sha256, part.size, out)?;
         }
         let manifest_name = format!("{}.manifest.toml", manifest.archive_name);
         let copied_manifest = config.destination.path.join(&manifest_name);
@@ -257,13 +256,13 @@ fn copy_verify_and_cleanup(
             .iter()
             .find(|path| path.file_name().and_then(|v| v.to_str()) == Some(manifest_name.as_str()))
             .context("local manifest was not staged")?;
-        let expected_manifest_sha = archive::sha256_file_with_progress(local_manifest, progress)?;
+        let expected_manifest_sha = archive::sha256_file_with_progress(local_manifest, out)?;
         let expected_manifest_size = local_manifest.metadata()?.len();
         archive::verify_file_with_progress(
             &copied_manifest,
             &expected_manifest_sha,
             expected_manifest_size,
-            progress,
+            out,
         )?;
         Ok(())
     })();
@@ -284,7 +283,7 @@ fn copy_verify_and_cleanup(
         }
     }
 
-    log.info(&format!(
+    out.info(&format!(
         "copied and verified {} part(s) for {}",
         manifest.parts.len(),
         manifest.archive_name
@@ -375,41 +374,6 @@ fn verify_single_archive_if_manifest_exists(archive_path: &Path) -> Result<()> {
     Ok(())
 }
 
-struct Logger {
-    file: std::fs::File,
-}
-
-impl Logger {
-    fn new(path: &Path) -> Result<Self> {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent)?;
-            }
-        }
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-            .with_context(|| format!("failed to open log {}", path.display()))?;
-        Ok(Self { file })
-    }
-
-    fn info(&mut self, message: &str) -> Result<()> {
-        self.write("INFO", message)
-    }
-
-    fn warn(&mut self, message: &str) -> Result<()> {
-        self.write("WARN", message)
-    }
-
-    fn write(&mut self, level: &str, message: &str) -> Result<()> {
-        let timestamp = Local::now().to_rfc3339();
-        writeln!(self.file, "[{timestamp}] {level} {message}")?;
-        println!("{message}");
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -478,6 +442,67 @@ mod tests {
         let result = combine_in_work_dir(&work, &manifest_path, &mut crate::progress::NoProgress);
         assert!(result.is_err());
         assert!(!work.exists());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    fn quiet_output() -> Output {
+        Output::new(|_| {})
+    }
+
+    #[test]
+    fn backup_then_restore_round_trips_and_reports_sources() {
+        let root = temp_root("round_trip");
+        let source = root.join("data");
+        std::fs::create_dir_all(source.join("sub")).expect("mkdir");
+        std::fs::write(source.join("a.txt"), b"hello").expect("write");
+        std::fs::write(source.join("sub").join("b.txt"), b"world").expect("write");
+        let config: Config = toml::from_str(&format!(
+            "[source]
+paths = ['{}']
+[destination]
+path = '{}'
+[behavior]
+check_for_updates = false
+[work]
+path = '{}'
+",
+            source.display(),
+            root.join("dest").display(),
+            root.join("work").display()
+        ))
+        .expect("config");
+
+        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = std::sync::Arc::clone(&events);
+        let mut out = Output::new(move |e| sink.lock().unwrap().push(e));
+        assert_eq!(backup(&config, &mut out).expect("backup"), 0);
+        assert!(events
+            .lock()
+            .unwrap()
+            .contains(&crate::progress::Event::Source {
+                index: 0,
+                count: 1,
+                path: source.clone(),
+            }));
+        assert!(!root.join("work").exists(), "work dir should be cleaned up");
+
+        let manifest = std::fs::read_dir(root.join("dest"))
+            .expect("dest")
+            .map(|e| e.expect("entry").path())
+            .find(|p| p.to_string_lossy().ends_with(".manifest.toml"))
+            .expect("manifest");
+        let restored = root.join("restored");
+        restore(
+            &root.join("work"),
+            &manifest,
+            &restored,
+            &mut quiet_output(),
+        )
+        .expect("restore");
+        assert_eq!(
+            std::fs::read(restored.join("sub").join("b.txt")).expect("read"),
+            b"world"
+        );
         std::fs::remove_dir_all(&root).ok();
     }
 }

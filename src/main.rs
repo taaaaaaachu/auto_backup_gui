@@ -1,7 +1,6 @@
 mod app;
 mod archive;
 mod config;
-mod console;
 mod manifest;
 mod paths;
 mod progress;
@@ -13,6 +12,8 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
+
+use crate::progress::{format_size, Event, Output};
 
 #[derive(Debug, Parser)]
 #[command(name = "auto_backup")]
@@ -43,15 +44,40 @@ enum Command {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let _quick_edit = console::QuickEditGuard::disable();
+    let mut out = Output::new(|event| match event {
+        Event::Log(_, message) => println!("{message}"),
+        Event::Start { label, total } => match total {
+            Some(total) => println!("{label}: {}", format_size(total)),
+            None => println!("{label}..."),
+        },
+        _ => {}
+    });
 
-    match cli.command {
-        Command::Backup { config } => app::backup(&config),
+    let result = match cli.command {
+        Command::Backup { config } => {
+            let config = config::Config::load(&config)?;
+            out.open_log(&config.log_path())?;
+            app::backup(&config, &mut out).map(|_| ())
+        }
         Command::Restore {
             config,
             input,
             output,
-        } => app::restore(config.as_ref(), &input, &output),
-        Command::Update => update::run(),
+        } => {
+            let config = config::RestoreConfig::load(config.as_ref())?;
+            out.open_log(&config.log_path())?;
+            app::restore(&config.work_dir(), &input, &output, &mut out)
+        }
+        Command::Update => {
+            match update::run()? {
+                Some(version) => println!("updated to {version}"),
+                None => println!("already up to date"),
+            }
+            Ok(())
+        }
+    };
+    if let Err(error) = &result {
+        out.error(&format!("{error:#}"));
     }
+    result
 }

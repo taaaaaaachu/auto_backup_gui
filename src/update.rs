@@ -29,16 +29,10 @@ pub fn newer_version() -> Result<Option<String>> {
     Ok(releases.latest().map(|r| r.version().to_string()))
 }
 
-/// 最新のリリースに自分自身を置き換える。
-pub fn run() -> Result<()> {
-    let current = cargo_crate_version!();
+/// 最新のリリースに自分自身を置き換える。更新したら新しいバージョン、最新なら None を返す。
+pub fn run() -> Result<Option<String>> {
     let status = updater(Duration::from_secs(60))?.update()?;
-    if status.is_updated() {
-        println!("updated {current} -> {}", status.version());
-    } else {
-        println!("already up to date ({current})");
-    }
-    Ok(())
+    Ok(status.is_updated().then(|| status.version().to_string()))
 }
 
 #[cfg(test)]
