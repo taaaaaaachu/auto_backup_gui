@@ -1,19 +1,11 @@
-mod app;
-mod archive;
-mod config;
-mod manifest;
-mod paths;
-mod progress;
-mod update;
-#[cfg(windows)]
-mod vss;
+use auto_backup::{app, config, update};
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 
-use crate::progress::{format_size, Event, Output};
+use auto_backup::progress::{format_size, Event, Output};
 
 #[derive(Debug, Parser)]
 #[command(name = "auto_backup")]
@@ -64,9 +56,16 @@ fn main() -> Result<()> {
             input,
             output,
         } => {
-            let config = config::RestoreConfig::load(config.as_ref())?;
-            out.open_log(&config.log_path())?;
-            app::restore(&config.work_dir(), &input, &output, &mut out)
+            let config = config.map(|c| config::Config::load(&c)).transpose()?;
+            let work_dir = config
+                .as_ref()
+                .map_or_else(|| config::work_dir(Path::new(""), None), |c| c.work_dir());
+            out.open_log(
+                &config
+                    .as_ref()
+                    .map_or_else(|| config::log_path(Path::new(""), None), |c| c.log_path()),
+            )?;
+            app::restore(&work_dir, &input, &output, &mut out)
         }
         Command::Update => {
             match update::run()? {

@@ -1,40 +1,46 @@
+# auto_backup の設定ファイル。既定では auto_backup.exe と同じフォルダの config.toml を使う。
+# 相対パスは、この設定ファイルのフォルダを基準にする。
+# 画面から保存しても、コメントや並び順はそのまま残る。
+
 [source]
-paths = [
-  "C:/Users/name/Documents",
-  "C:/dev/project"
-]
+# バックアップするフォルダ(複数指定できる)
+paths = []
 
 [destination]
-path = "D:/backups"
+# バックアップファイルの保存先フォルダ(なければ作る)
+path = ""
 
 [archive]
-# Omit this to keep each backup as a single file without splitting.
-max_part_size_mb = 500
+# バックアップファイル1つあたりの最大サイズ(MB)。超えると分割する。書かなければ分割しない
+# max_part_size_mb = 500
+# zstd の圧縮レベル。大きいほど小さくなるが時間がかかる
 compression_level = 6
 
 [exclude]
-patterns = [
-  "target/**",
-  "node_modules/**",
-  ".git/**",
-  "*.tmp"
-]
-# Absolute paths excluded with everything under them. Each must be inside one of source.paths.
-paths = [
-  "C:/dev/project/data/cache"
-]
+# 除外するファイル・フォルダのパターン(バックアップ元からの相対パス。どのバックアップ元にも効く)
+patterns = []
+# 中身ごと除外する特定のフォルダ・ファイル(バックアップ元のどれかの中にあること)
+paths = []
 
 [behavior]
+# 保存先にコピーしたファイルを、サイズとチェックサムで確かめる
 verify_after_copy = true
+# コピー(と確認)に成功したら、作業フォルダに作った圧縮ファイルを消す
 delete_local_archive_after_copy = true
+# 読めないファイルがあっても飛ばして続ける(false ならエラーで止まる)
 skip_unreadable_files = false
-# Check GitHub Releases for a newer version on each backup and log a notice.
+# バックアップのたびに新しいバージョンが出ていないか GitHub に確かめ、ログに案内を書く
 check_for_updates = true
 
 [work]
-# Omit this to use the OS temp directory.
-path = "C:/tmp/auto_backup"
+# 圧縮・分割のための作業フォルダ。書かなければ OS の一時フォルダ配下の auto_backup
+# path = "C:/tmp/auto_backup"
 
 [log]
-# Omit this to write auto_backup.log next to the executable's working directory.
-path = "C:/tmp/auto_backup/auto_backup.log"
+# ログの出力先。書かなければこの設定ファイルと同じフォルダの auto_backup.log
+# path = "auto_backup.log"
+
+[gui]
+# --autorun で起動したとき、終わったあと画面を閉じるか
+# "on_success": 成功したときだけ閉じる / "always": いつも閉じる / "never": 閉じない
+close_on_finish = "on_success"

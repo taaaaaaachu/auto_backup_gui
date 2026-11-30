@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde::Deserialize;
@@ -50,7 +50,7 @@ impl Default for ArchiveConfig {
 pub struct ExcludeConfig {
     #[serde(default)]
     pub patterns: Vec<String>,
-    /// 中身ごと除外するフォルダ・ファイルの絶対パス。
+    /// 中身ごと除外するフォルダ・ファイル。
     #[serde(default)]
     pub paths: Vec<PathBuf>,
 }
@@ -83,62 +83,63 @@ pub struct WorkConfig {
     pub path: Option<PathBuf>,
 }
 
-impl WorkConfig {
-    fn dir(&self) -> PathBuf {
-        self.path
-            .clone()
-            .unwrap_or_else(|| std::env::temp_dir().join("auto_backup"))
-    }
-}
-
 #[derive(Debug, Default, Deserialize)]
 pub struct LogConfig {
     pub path: Option<PathBuf>,
 }
 
-impl LogConfig {
-    fn file(&self) -> PathBuf {
-        self.path
-            .clone()
-            .unwrap_or_else(|| PathBuf::from("auto_backup.log"))
+/// ログの既定のファイル名(設定ファイルと同じフォルダに置く)。
+pub const DEFAULT_LOG_FILE: &str = "auto_backup.log";
+
+/// 相対パスを `base_dir`(設定ファイルのフォルダ)基準にする。
+pub fn resolve(base_dir: &Path, path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        base_dir.join(path)
     }
 }
 
-/// 復元で使う設定。`[work]`・`[log]` だけを読み、他のセクションは無視する。
-#[derive(Debug, Default, Deserialize)]
-pub struct RestoreConfig {
-    #[serde(default)]
-    pub work: WorkConfig,
-    #[serde(default)]
-    pub log: LogConfig,
+/// 作業フォルダ。省略時は OS の一時フォルダ配下。
+pub fn work_dir(base_dir: &Path, path: Option<&Path>) -> PathBuf {
+    path.map_or_else(
+        || std::env::temp_dir().join("auto_backup"),
+        |p| resolve(base_dir, p),
+    )
 }
 
-impl RestoreConfig {
-    /// `path` 省略時はすべて既定値で動く。
-    pub fn load(path: Option<&PathBuf>) -> Result<Self> {
-        let Some(path) = path else {
-            return Ok(Self::default());
-        };
-        let text = std::fs::read_to_string(path)
-            .with_context(|| format!("failed to read config {}", path.display()))?;
-        toml::from_str(&text).with_context(|| format!("failed to parse config {}", path.display()))
-    }
-
-    pub fn work_dir(&self) -> PathBuf {
-        self.work.dir()
-    }
-
-    pub fn log_path(&self) -> PathBuf {
-        self.log.file()
-    }
+/// ログファイル。省略時は設定ファイルと同じフォルダの auto_backup.log。
+pub fn log_path(base_dir: &Path, path: Option<&Path>) -> PathBuf {
+    resolve(base_dir, path.unwrap_or(Path::new(DEFAULT_LOG_FILE)))
 }
 
 impl Config {
-    pub fn load(path: &PathBuf) -> Result<Self> {
+    pub fn load(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("failed to read config {}", path.display()))?;
-        let config: Self = toml::from_str(&text)
-            .with_context(|| format!("failed to parse config {}", path.display()))?;
+        let base_dir = path.parent().unwrap_or(Path::new(""));
+        Self::parse(&text, base_dir)
+            .with_context(|| format!("failed to load config {}", path.display()))
+    }
+
+    /// 読んで、相対パスを `base_dir` 基準にしてから確かめる。
+    pub fn parse(text: &str, base_dir: &Path) -> Result<Self> {
+        let mut config: Self = toml::from_str(text)?;
+        anyhow::ensure!(
+            !config.destination.path.as_os_str().is_empty(),
+            "destination.path must not be empty"
+        );
+        for path in config
+            .source
+            .paths
+            .iter_mut()
+            .chain(config.exclude.paths.iter_mut())
+            .chain([&mut config.destination.path])
+        {
+            *path = resolve(base_dir, path);
+        }
+        config.work.path = Some(work_dir(base_dir, config.work.path.as_deref()));
+        config.log.path = Some(log_path(base_dir, config.log.path.as_deref()));
         config.validate()?;
         Ok(config)
     }
@@ -153,11 +154,6 @@ impl Config {
             "archive.max_part_size_mb must be greater than 0"
         );
         for path in &self.exclude.paths {
-            anyhow::ensure!(
-                path.is_absolute(),
-                "exclude.paths must be absolute: {}",
-                path.display()
-            );
             anyhow::ensure!(
                 self.source
                     .paths
@@ -178,11 +174,11 @@ impl Config {
     }
 
     pub fn work_dir(&self) -> PathBuf {
-        self.work.dir()
+        self.work.path.clone().expect("resolved in parse")
     }
 
     pub fn log_path(&self) -> PathBuf {
-        self.log.file()
+        self.log.path.clone().expect("resolved in parse")
     }
 }
 
@@ -199,9 +195,7 @@ mod tests {
     use super::*;
 
     fn parse(text: &str) -> Result<Config> {
-        let config: Config = toml::from_str(text)?;
-        config.validate()?;
-        Ok(config)
+        Config::parse(text, Path::new("C:/app"))
     }
 
     const MINIMAL: &str = r#"
@@ -219,6 +213,41 @@ path = "D:/backups"
         assert!(config.behavior.check_for_updates);
         // 省略時は分割しない
         assert_eq!(config.max_part_size_bytes(), u64::MAX);
+    }
+
+    #[test]
+    fn omitted_work_and_log_use_defaults() {
+        let config = parse(MINIMAL).expect("parse");
+        assert_eq!(config.work_dir(), std::env::temp_dir().join("auto_backup"));
+        assert_eq!(
+            config.log_path(),
+            Path::new("C:/app").join("auto_backup.log")
+        );
+    }
+
+    #[test]
+    fn relative_paths_are_based_on_the_config_folder() {
+        let config = parse(
+            r#"
+[source]
+paths = ["data"]
+[destination]
+path = "../backups"
+[exclude]
+paths = ["data/cache"]
+[work]
+path = "work"
+[log]
+path = "logs/a.log"
+"#,
+        )
+        .expect("parse");
+        let base = Path::new("C:/app");
+        assert_eq!(config.source.paths, vec![base.join("data")]);
+        assert_eq!(config.destination.path, base.join("../backups"));
+        assert_eq!(config.exclude.paths, vec![base.join("data/cache")]);
+        assert_eq!(config.work_dir(), base.join("work"));
+        assert_eq!(config.log_path(), base.join("logs/a.log"));
     }
 
     #[test]
@@ -242,33 +271,6 @@ max_part_size_mb = 0
 "
         ))
         .is_err());
-    }
-
-    #[test]
-    fn restore_config_defaults_without_file() {
-        let config = RestoreConfig::load(None).expect("defaults");
-        assert_eq!(config.work_dir(), std::env::temp_dir().join("auto_backup"));
-        assert_eq!(config.log_path(), PathBuf::from("auto_backup.log"));
-    }
-
-    #[test]
-    fn restore_config_reads_only_work_and_log() {
-        let config: RestoreConfig = toml::from_str(
-            r#"
-[work]
-path = "E:/work"
-
-[log]
-path = "E:/restore.log"
-"#,
-        )
-        .expect("source/destination should not be required");
-        assert_eq!(config.work_dir(), PathBuf::from("E:/work"));
-        assert_eq!(config.log_path(), PathBuf::from("E:/restore.log"));
-
-        // バックアップ用の config.toml をそのまま渡しても読める
-        let config: RestoreConfig = toml::from_str(MINIMAL).expect("backup config should parse");
-        assert_eq!(config.log_path(), PathBuf::from("auto_backup.log"));
     }
 
     #[test]
