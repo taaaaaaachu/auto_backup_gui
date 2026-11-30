@@ -1,4 +1,6 @@
-# auto_backup
+# auto_backup_gui
+
+[auto_backup](https://github.com/taaaaaaachu/auto_backup)(コマンドライン版)を、設定画面と進捗のアニメーションを持つ GUI アプリにしたものです。設定ファイルの書き方は auto_backup と同じです。
 
 指定したフォルダを圧縮して、別の場所(外付けドライブやNASなど)へバックアップする Windows 用のアプリです。
 
@@ -10,7 +12,7 @@
 
 ## インストール
 
-[Releases](https://github.com/taaaaaaachu/auto_backup/releases) から `auto_backup-x86_64-pc-windows-msvc.zip` をダウンロードし、中の `auto_backup.exe` を好きな場所に置きます。VC ランタイムも静的にリンクしているので、この1ファイルだけで動きます。
+[Releases](https://github.com/taaaaaaachu/auto_backup_gui/releases) から `auto_backup_gui-x86_64-pc-windows-msvc.zip` をダウンロードし、中の `auto_backup_gui.exe` を好きな場所に置きます。VC ランタイムも静的にリンクしているので、この1ファイルだけで動きます。
 
 自分でビルドする場合は Rust(Cargo)を使います。
 
@@ -18,11 +20,11 @@
 cargo build --release
 ```
 
-`target/release/auto_backup.exe` ができるので、好きな場所に置いて使います。
+`target/release/auto_backup_gui.exe` ができるので、好きな場所に置いて使います。
 
 ## はじめかた
 
-1. `auto_backup.exe` を起動すると、設定画面が開きます。
+1. `auto_backup_gui.exe` を起動すると、設定画面が開きます。
 2. 「バックアップ元」にバックアップしたいフォルダを追加し、「保存先」を選びます。
 3. [▶ バックアップ] を押すと、設定を保存してからバックアップを始めます。使用中のファイルもバックアップするには、管理者として起動してください。
 4. 保存先にバックアップファイルができます。
@@ -36,9 +38,9 @@ cargo build --release
 
 | 起動 | 動き |
 | --- | --- |
-| `auto_backup.exe` | 設定画面を開く |
-| `auto_backup.exe --autorun` | すぐにバックアップを始め、進捗の画面だけを出す(タスクスケジューラ用)。終わったあと閉じるかどうかは設定の `close_on_finish` で決まる。設定ファイルが無ければ初期値で作り、何もせずに終わる |
-| `--config <パス>` | `auto_backup.exe` と同じフォルダの `config.toml` の代わりに、指定した設定ファイルを使う。どちらの起動にも付けられる(例: `auto_backup.exe --autorun --config D:/nas.toml`)。バックアップの組み合わせごとに設定ファイルを分けたいときに使う |
+| `auto_backup_gui.exe` | 設定画面を開く |
+| `auto_backup_gui.exe --autorun` | すぐにバックアップを始め、進捗の画面だけを出す(タスクスケジューラ用)。終わったあと閉じるかどうかは設定の `close_on_finish` で決まる。設定ファイルが無ければ初期値で作り、何もせずに終わる |
+| `--config <パス>` | `auto_backup_gui.exe` と同じフォルダの `config.toml` の代わりに、指定した設定ファイルを使う。どちらの起動にも付けられる(例: `auto_backup_gui.exe --autorun --config D:/nas.toml`)。バックアップの組み合わせごとに設定ファイルを分けたいときに使う |
 
 処理中は画面を閉じられません。途中で止めると、作業フォルダのファイルや VSS のスナップショットが残ってしまうためです。
 
@@ -55,11 +57,11 @@ cargo build --release
 - **バックアップ元・保存先**:[参照…] でフォルダを選べます。入力中に、フォルダがあるかどうかと、設定に誤り(除外するフォルダがバックアップ元の外にある など)がないかを確かめて表示します。
 - **圧縮・分割・除外・動作・作業フォルダ・ログ**:設定ファイルの各項目(下の「設定ファイル」)に対応しています。
 - [保存] で設定ファイルに書きます。設定ファイルのコメントや並び順はそのまま残ります。
-- 上の [更新を確認] で、新しいバージョンが出ていないか確かめ、出ていれば [<バージョン> に更新する] で入れ替えます。起動し直すと新しいバージョンになります。`auto_backup.exe` を置いたフォルダに書き込める権限で実行してください。
+- 上の [更新を確認] で、新しいバージョンが出ていないか確かめ、出ていれば [<バージョン> に更新する] で入れ替えます。起動し直すと新しいバージョンになります。`auto_backup_gui.exe` を置いたフォルダに書き込める権限で実行してください。
 
 ## 設定ファイル
 
-設定ファイルはTOML形式で、既定では `auto_backup.exe` と同じフォルダの `config.toml` です。画面から保存すれば作られますが、手で書いても構いません。必須なのは `[source]` と `[destination]` だけで、それ以外は省略すると既定値が使われます。すべての項目を書いた例は [config.example.toml](config.example.toml) を見てください(設定ファイルが無いときに作られるものと同じです)。
+設定ファイルはTOML形式で、既定では `auto_backup_gui.exe` と同じフォルダの `config.toml` です。画面から保存すれば作られますが、手で書いても構いません。必須なのは `[source]` と `[destination]` だけで、それ以外は省略すると既定値が使われます。すべての項目を書いた例は [config.example.toml](config.example.toml) を見てください(設定ファイルが無いときに作られるものと同じです)。
 
 相対パスは、設定ファイルのフォルダを基準にします。
 
@@ -110,13 +112,13 @@ paths = ["C:/dev/project/target"]
 
 | 項目 | 既定値 | 説明 |
 | --- | --- | --- |
-| `path` | OSの一時フォルダ配下の `auto_backup` | 圧縮・分割のための作業フォルダ。圧縮後のバックアップファイルを置けるだけの空き容量が必要です。実行前になかったフォルダは、実行後に空であれば削除します。 |
+| `path` | OSの一時フォルダ配下の `auto_backup_gui` | 圧縮・分割のための作業フォルダ。圧縮後のバックアップファイルを置けるだけの空き容量が必要です。実行前になかったフォルダは、実行後に空であれば削除します。 |
 
 ### `[log]`
 
 | 項目 | 既定値 | 説明 |
 | --- | --- | --- |
-| `path` | 設定ファイルと同じフォルダの `auto_backup.log` | ログの出力先。実行のたびに追記されます。 |
+| `path` | 設定ファイルと同じフォルダの `auto_backup_gui.log` | ログの出力先。実行のたびに追記されます。 |
 
 ### `[gui]`
 
@@ -171,7 +173,7 @@ paths = ["C:/dev/project/target"]
 
 Windows タスクスケジューラで、次のようにタスクを作成します。
 
-- **プログラム**: `auto_backup.exe` のフルパス
+- **プログラム**: `auto_backup_gui.exe` のフルパス
 - **引数**: `--autorun`(別の設定ファイルを使うなら `--autorun --config C:/path/to/config.toml`)
 - **「最上位の特権で実行する」にチェック**: 使用中のファイルもバックアップするために必要です
 
@@ -187,7 +189,7 @@ mise exec rust -- cargo test
 
 `cargo test` には、画面を操作するテスト(egui_kittest)と、ビルドした exe を `--autorun` で起動するテスト(`tests/autorun.rs`)が含まれます。後者では exe のウィンドウが一瞬開いて閉じます。
 
-GitHub に push すると、GitHub Actions で同じチェック(fmt・clippy・test)が Windows 上で実行されます。`v1.0.0` のような `v` で始まるタグを push すると、チェックが通ったあとに `auto_backup.exe` を zip にまとめて署名し、GitHub Release に添付します。署名には GitHub Secrets の `ZIPSIGN_PRIVATE_KEY`(秘密鍵を base64 にしたもの)を使い、対になる公開鍵 [signing-public.key](signing-public.key) は exe に埋め込まれます。`Cargo.toml` の `version` を上げてから、同じバージョンのタグを push してください。
+GitHub に push すると、GitHub Actions で同じチェック(fmt・clippy・test)が Windows 上で実行されます。`v1.0.0` のような `v` で始まるタグを push すると、チェックが通ったあとに `auto_backup_gui.exe` を zip にまとめて署名し、GitHub Release に添付します。署名には GitHub Secrets の `ZIPSIGN_PRIVATE_KEY`(秘密鍵を base64 にしたもの)を使い、対になる公開鍵 [signing-public.key](signing-public.key) は exe に埋め込まれます。`Cargo.toml` の `version` を上げてから、同じバージョンのタグを push してください。
 
 ```powershell
 git tag v0.1.0

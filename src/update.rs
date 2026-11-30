@@ -10,8 +10,8 @@ const VERIFYING_KEY: self_update::VerifyingKey = *include_bytes!("../signing-pub
 fn updater(timeout: Duration) -> Result<Update> {
     Ok(Update::configure()
         .repo_owner("taaaaaaachu")
-        .repo_name("auto_backup")
-        .bin_name("auto_backup")
+        .repo_name("auto_backup_gui")
+        .bin_name("auto_backup_gui")
         .current_version(cargo_crate_version!())
         .verifying_keys([VERIFYING_KEY])
         .timeout(timeout)

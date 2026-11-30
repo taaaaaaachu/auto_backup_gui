@@ -13,7 +13,7 @@ use crate::progress::{format_size, Event, Level, Output};
 use crate::settings::{CloseOnFinish, Settings, TEMPLATE};
 use crate::{app, update};
 
-pub const WINDOW_TITLE: &str = "auto_backup";
+pub const WINDOW_TITLE: &str = "auto_backup_gui";
 const CLOSE_DELAY: Duration = Duration::from_secs(3);
 /// 入力が止まってから、その場チェックを始めるまでの時間
 const CHECK_DELAY: Duration = Duration::from_millis(400);
@@ -505,7 +505,7 @@ impl App {
                     open_in_explorer(&config::log_path(&base_dir, path.as_deref()));
                 }
             });
-            hint(ui, "空なら設定ファイルと同じフォルダの auto_backup.log");
+            hint(ui, "空なら設定ファイルと同じフォルダの auto_backup_gui.log");
             ui.add_space(6.0);
             field(ui, "--autorun の終了後", |ui| {
                 egui::ComboBox::from_id_salt("close_on_finish")
@@ -1213,9 +1213,11 @@ mod tests {
                 .sources,
             vec!["data".to_owned()]
         );
-        assert!(std::fs::read_to_string(dir.path().join("auto_backup.log"))
-            .unwrap()
-            .contains("backup finished"));
+        assert!(
+            std::fs::read_to_string(dir.path().join("auto_backup_gui.log"))
+                .unwrap()
+                .contains("backup finished")
+        );
         manifest_in(&dir.path().join("dest"));
         assert_eq!(h.state().exit_code.load(Ordering::SeqCst), 0);
 

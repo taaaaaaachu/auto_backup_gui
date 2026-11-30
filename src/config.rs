@@ -89,7 +89,7 @@ pub struct LogConfig {
 }
 
 /// ログの既定のファイル名(設定ファイルと同じフォルダに置く)。
-pub const DEFAULT_LOG_FILE: &str = "auto_backup.log";
+pub const DEFAULT_LOG_FILE: &str = "auto_backup_gui.log";
 
 /// 相対パスを `base_dir`(設定ファイルのフォルダ)基準にする。
 pub fn resolve(base_dir: &Path, path: &Path) -> PathBuf {
@@ -103,12 +103,12 @@ pub fn resolve(base_dir: &Path, path: &Path) -> PathBuf {
 /// 作業フォルダ。省略時は OS の一時フォルダ配下。
 pub fn work_dir(base_dir: &Path, path: Option<&Path>) -> PathBuf {
     path.map_or_else(
-        || std::env::temp_dir().join("auto_backup"),
+        || std::env::temp_dir().join("auto_backup_gui"),
         |p| resolve(base_dir, p),
     )
 }
 
-/// ログファイル。省略時は設定ファイルと同じフォルダの auto_backup.log。
+/// ログファイル。省略時は設定ファイルと同じフォルダの auto_backup_gui.log。
 pub fn log_path(base_dir: &Path, path: Option<&Path>) -> PathBuf {
     resolve(base_dir, path.unwrap_or(Path::new(DEFAULT_LOG_FILE)))
 }
@@ -218,10 +218,13 @@ path = "D:/backups"
     #[test]
     fn omitted_work_and_log_use_defaults() {
         let config = parse(MINIMAL).expect("parse");
-        assert_eq!(config.work_dir(), std::env::temp_dir().join("auto_backup"));
+        assert_eq!(
+            config.work_dir(),
+            std::env::temp_dir().join("auto_backup_gui")
+        );
         assert_eq!(
             config.log_path(),
-            Path::new("C:/app").join("auto_backup.log")
+            Path::new("C:/app").join("auto_backup_gui.log")
         );
     }
 

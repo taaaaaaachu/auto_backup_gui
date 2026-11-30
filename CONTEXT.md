@@ -1,4 +1,4 @@
-# auto_backup
+# auto_backup_gui
 
 A small Windows GUI app (egui) that archives configured directories into split, checksummed `tar.zst` archives and copies them to a destination.
 

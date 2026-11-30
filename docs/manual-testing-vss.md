@@ -6,7 +6,7 @@
 
 - Windows実機(NTFSボリューム、C:とD:など2つ以上のドライブがあると望ましいが、C:のみでも可)
 - テスト用の使い捨てディレクトリ・ファイルを使う(本番データは使わない)
-- `cargo build --release` でビルド済み、`target\release\auto_backup.exe` を使う
+- `cargo build --release` でビルド済み、`target\release\auto_backup_gui.exe` を使う
 
 ## 準備
 
@@ -38,7 +38,7 @@
    path = "C:/tmp/vss_test/work"
 
    [log]
-   path = "C:/tmp/vss_test/auto_backup.log"
+   path = "C:/tmp/vss_test/auto_backup_gui.log"
    ```
 
 3. 実行前のシャドウコピー一覧を記録しておく(テスト後に増減がないか比較するため)。
@@ -52,10 +52,10 @@
 1. **管理者として** PowerShellを開き、バックアップを実行する。進捗の画面が開き、成功すると3秒後に閉じる。
 
    ```powershell
-   & "C:\dev\git\auto_backup\target\release\auto_backup.exe" --autorun --config C:\tmp\vss_test\config.toml
+   & "C:\dev\git\auto_backup_gui\target\release\auto_backup_gui.exe" --autorun --config C:\tmp\vss_test\config.toml
    ```
 
-2. `C:\tmp\vss_test\auto_backup.log` を確認し、次の行があることを確認する。
+2. `C:\tmp\vss_test\auto_backup_gui.log` を確認し、次の行があることを確認する。
    - `VSS snapshot created for volume C:\`
    - `VSS snapshot used for C:\tmp\vss_test\source`
 3. `C:\tmp\vss_test\dest` にアーカイブとマニフェストが作成されていることを確認する。
@@ -114,7 +114,7 @@ VSS経由なら、他プロセスが排他ロックしているファイルも�
 VSSセッションのシャドウコピー削除は `Drop` 実装([src/vss.rs](../src/vss.rs))で行われる。処理中は画面を閉じられないようにしているが、`taskkill /F` などによる強制終了時はRustのデストラクタが実行されず、シャドウコピーが残る可能性がある。この既知の制限を確認する。
 
 1. **管理者として** テストケース1のバックアップを実行し、進行中に画面の × を押しても閉じず、「処理が終わるまで閉じられません」と出ることを確認する。
-2. もう一度実行し、進行中に `taskkill /F /IM auto_backup.exe` で強制終了する。
+2. もう一度実行し、進行中に `taskkill /F /IM auto_backup_gui.exe` で強制終了する。
 3. `vssadmin list shadows` を実行し、シャドウコピーが残っていないか確認する。
    - 残っていた場合は既知の制限として記録し、以下で手動削除する。
 

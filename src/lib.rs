@@ -1,4 +1,4 @@
-//! auto_backup の本体。実行ファイルはこれを使う
+//! auto_backup_gui の本体。実行ファイルはこれを使う
 
 pub mod anim;
 pub mod app;

@@ -1,4 +1,4 @@
-# auto_backup の設定ファイル。既定では auto_backup.exe と同じフォルダの config.toml を使う。
+# auto_backup_gui の設定ファイル。既定では auto_backup_gui.exe と同じフォルダの config.toml を使う。
 # 相対パスは、この設定ファイルのフォルダを基準にする。
 # 画面から保存しても、コメントや並び順はそのまま残る。
 
@@ -33,12 +33,12 @@ skip_unreadable_files = false
 check_for_updates = true
 
 [work]
-# 圧縮・分割のための作業フォルダ。書かなければ OS の一時フォルダ配下の auto_backup
-# path = "C:/tmp/auto_backup"
+# 圧縮・分割のための作業フォルダ。書かなければ OS の一時フォルダ配下の auto_backup_gui
+# path = "C:/tmp/auto_backup_gui"
 
 [log]
-# ログの出力先。書かなければこの設定ファイルと同じフォルダの auto_backup.log
-# path = "auto_backup.log"
+# ログの出力先。書かなければこの設定ファイルと同じフォルダの auto_backup_gui.log
+# path = "auto_backup_gui.log"
 
 [gui]
 # --autorun で起動したとき、終わったあと画面を閉じるか

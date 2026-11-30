@@ -40,11 +40,11 @@ jobs:
         env:
           ZIPSIGN_PRIVATE_KEY: ${{ secrets.ZIPSIGN_PRIVATE_KEY }}
         run: |
-          $zip = "auto_backup-x86_64-pc-windows-msvc.zip"
-          Compress-Archive -Path target/release/auto_backup.exe, LICENSE, THIRD-PARTY-NOTICES.txt -DestinationPath $zip
+          $zip = "auto_backup_gui-x86_64-pc-windows-msvc.zip"
+          Compress-Archive -Path target/release/auto_backup_gui.exe, LICENSE, THIRD-PARTY-NOTICES.txt -DestinationPath $zip
           [IO.File]::WriteAllBytes("$env:RUNNER_TEMP/signing.key", [Convert]::FromBase64String($env:ZIPSIGN_PRIVATE_KEY))
           zipsign sign zip $zip "$env:RUNNER_TEMP/signing.key"
           zipsign verify zip $zip signing-public.key
-      - run: gh release create "${{ github.ref_name }}" auto_backup-x86_64-pc-windows-msvc.zip --generate-notes
+      - run: gh release create "${{ github.ref_name }}" auto_backup_gui-x86_64-pc-windows-msvc.zip --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
