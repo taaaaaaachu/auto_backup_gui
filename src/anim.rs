@@ -216,8 +216,8 @@ pub fn draw_scene(ui: &mut egui::Ui, phase: &Phase, restore: bool, time: f32, he
             }
             dst_lid = 1.0;
         }
-        // 保存先の上を虫眼鏡がなぞる
-        Some(Step::Verify) => draw_magnifier(&p, right, time, appear),
+        // 保存先の上を虫眼鏡がなぞる(フォルダより手前に出すため、フォルダを描いたあとに描く)
+        Some(Step::Verify) => {}
         // 復元前に、箱の中身を虫眼鏡で確かめる
         Some(Step::Check) => {
             draw_archive(&p, archive, 1.0, TEAL, 1.0, 0.0);
@@ -276,6 +276,9 @@ pub fn draw_scene(ui: &mut egui::Ui, phase: &Phase, restore: bool, time: f32, he
         dst_lid,
     );
     label(right, dst_label);
+    if step == Some(Step::Verify) {
+        draw_magnifier(&p, right, time, appear);
+    }
 }
 
 fn muted(fg: Color32) -> Color32 {
